@@ -130,10 +130,32 @@ a.inline { color: var(--accent); text-decoration: none; border-bottom: 1px solid
 .figure-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 
 /* ---------- teaser ---------- */
-.attn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 320px)); justify-content: center; gap: 16px; }
-.attn-grid.wide-clips { grid-template-columns: repeat(2, minmax(0, 488px)); }
-.sites-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.sites-overlay rect { stroke: #5fc3ff; stroke-opacity: .60; stroke-width: 1.25px; fill: #50b4ff; fill-opacity: .08; vector-effect: non-scaling-stroke; }
+/* sliding wall: one row per policy, shoulder + wrist cameras across six tasks */
+.reg-wall { --h: 168px; --gap: 12px; display: grid; gap: var(--gap); }
+.reg-row { position: relative; height: var(--h); }
+.reg-track {
+  position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+}
+.reg-tile {
+  position: absolute; left: 0; top: 0; height: 100%; aspect-ratio: 1; border-radius: 12px; overflow: hidden;
+  background: #000; will-change: transform;
+}
+.reg-tile.wide { aspect-ratio: 568 / 320; }
+.reg-tile video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.reg-tile svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.reg-tile svg rect { fill: rgba(90, 200, 255, .16); stroke: #7fdcff; stroke-width: 1.75px; vector-effect: non-scaling-stroke; }
+.reg-tile .vtag {
+  position: absolute; left: 7px; bottom: 7px; font-size: 11px; line-height: 1; color: var(--ink);
+  background: rgba(255, 255, 255, .92); padding: 4px 8px; border-radius: 999px;
+}
+.reg-row-label {
+  position: absolute; left: 14px; top: 10px; z-index: 2; font-size: 13px; font-weight: 600; line-height: 1; color: var(--ink);
+  background: #fff; padding: 6px 11px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+}
+.reg-row-label sub { font-size: 70%; }
+.reg-wall-cap { text-align: center; font-size: 13px !important; max-width: 90ch !important; margin: 2px auto 0 !important; }
 
 /* ---------- metric cards ---------- */
 .metric-stack { display: flex; flex-direction: column; gap: 18px; padding-top: 2px; }
@@ -199,8 +221,7 @@ footer { text-align: center; font-size: 12px; color: var(--faint); }
 
 @media (max-width: 900px) {
   .method-grid { grid-template-columns: 1fr; }
-  .attn-grid { grid-template-columns: repeat(2, minmax(0, 320px)); }
-  .attn-grid.wide-clips { grid-template-columns: minmax(0, 488px); }
+  .reg-wall { --h: 140px; }
   .limits-grid { grid-template-columns: 1fr 1fr; }
   .limits-grid > .limits-copy { grid-column: 1 / -1; }
   .paper-logos { flex-wrap: wrap; row-gap: 8px; }
@@ -214,7 +235,10 @@ footer { text-align: center; font-size: 12px; color: var(--faint); }
   .logo-ethar, .logo-mpi { height: 38px; }
   .logo-vlg { height: 28px; }
   .logo-ethz { height: 20px; }
-  .attn-grid { gap: 10px; }
+  .reg-wall { --h: 108px; --gap: 8px; }
+  .reg-tile { border-radius: 9px; }
+  .reg-tile .vtag { font-size: 10px; padding: 3px 6px; left: 5px; bottom: 5px; }
+  .reg-row-label { font-size: 12px; padding: 5px 9px; left: 10px; top: 7px; }
   .figure-row { grid-template-columns: 1fr; }
   .bars .ticks span.minor { display: none; }
 }
@@ -244,16 +268,15 @@ footer { text-align: center; font-size: 12px; color: var(--faint); }
   <h1 class="paper-title">Steering Policies with Emergent Registers</h1>
   <div class="paper-authors">
     <a href="#" class="paper-link">Bahri Batuhan Bilecen</a> ·
-    <a href="#" class="paper-link">Korrawe Karunratanakul</a> ·
-    <a href="#" class="paper-link">Vasileios Choutas</a> ·
-    <a href="#" class="paper-link">Thabo Beeler</a> ·
-    <a href="#" class="paper-link">Bernt Schiele</a> ·
-    <a href="#" class="paper-link">Jan Eric Lenssen</a> ·
-    <a href="#" class="paper-link">Siyu Tang</a>
+    <a href="https://korrawe.github.io" class="paper-link">Korrawe Karunratanakul</a> ·
+    <a href="https://vchoutas.github.io" class="paper-link">Vasileios Choutas</a> ·
+    <a href="https://thabobeeler.com" class="paper-link">Thabo Beeler</a> ·
+    <a href="https://www.mpi-inf.mpg.de/departments/computer-vision-and-machine-learning/people/bernt-schiele" class="paper-link">Bernt Schiele</a> ·
+    <a href="https://janericlenssen.github.io" class="paper-link">Jan Eric Lenssen</a> ·
+    <a href="https://vlg.inf.ethz.ch/team/Prof-Dr-Siyu-Tang.html" class="paper-link">Siyu Tang</a>
   </div>
   <div class="paper-meta">
     <a href="assets/paper.pdf" class="paper-link">Paper</a> ·
-    <a href="#featured-rollouts" class="paper-link">3D rollouts</a> ·
     <span class="paper-link soon" title="Coming soon">Code (coming soon)</span> ·
     <a href="#bibtex" class="paper-link">BibTeX</a>
   </div>
@@ -285,23 +308,11 @@ footer { text-align: center; font-size: 12px; color: var(--faint); }
   </details>
 </section>
 
-<section class="paper-section" aria-label="Camera views and attention maps">
-  <div class="controls-row center">
-    <div class="ctl"><span class="ctl-label">Policy</span>
-      <div class="pills" id="attn-policy">
-        <button data-v="pi05" aria-pressed="true">π<sub>0.5</sub></button>
-        <button data-v="pi0" aria-pressed="false">π<sub>0</sub></button>
-        <button data-v="gr00t" aria-pressed="false">GR00T N1.6</button>
-      </div>
-    </div>
-    <div class="ctl"><span class="ctl-label">Camera</span>
-      <div class="pills" id="attn-view">
-        <button data-v="shoulder" aria-pressed="true">Shoulder</button>
-        <button data-v="wrist" aria-pressed="false">Wrist</button>
-      </div>
-    </div>
-  </div>
-  <div class="attn-grid" id="attn-grid"></div>
+<section class="paper-section" aria-labelledby="reg-wall-cap">
+  <div class="reg-wall" id="reg-wall"></div>
+  <p class="reg-wall-cap" id="reg-wall-cap">Action-token attention of π<sub>0.5</sub>, π<sub>0</sub>, and GR00T N1.6 on six RoboLab tasks,
+    from the shoulder and wrist cameras. Outlined patches are the <strong>action registers</strong>,
+    which stay the same across different tasks and environments.</p>
 </section>
 
 <section class="paper-section" id="featured-rollouts" aria-labelledby="featured-heading">
@@ -590,32 +601,8 @@ footer { text-align: center; font-size: 12px; color: var(--faint); }
     if (io) io.observe(v);
     else { v.src = v.dataset.src; v.play().catch(() => {}); }
   }
-  function setClip(v, src) {
-    v.dataset.src = src;
-    v.poster = src.replace(".mp4", ".jpg");
-    v.src = src;
-    v.currentTime = 0;
-    const p = v.play(); if (p && p.catch) p.catch(() => {});
-  }
-  function makeVideo(src) {
-    const v = document.createElement("video");
-    v.muted = true; v.loop = true; v.playsInline = true;
-    v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("loop", "");
-    v.className = "lazy";
-    v.dataset.src = src;
-    if (src) v.poster = src.replace(".mp4", ".jpg");
-    watch(v);
-    return v;
-  }
   document.querySelectorAll("video.lazy[data-src]").forEach(watch);
 
-  function seg(el, onChange) {
-    el.addEventListener("click", (ev) => {
-      const b = ev.target.closest("button"); if (!b) return;
-      el.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
-      onChange(b.dataset.v);
-    });
-  }
   /* ---------------- action register sites (row, col) ---------------- */
   const SITES = {
     pi05: {
@@ -632,7 +619,10 @@ footer { text-align: center; font-size: 12px; color: var(--faint); }
     },
   };
 
-  /* ---------------- teaser: attention grid ---------------- */
+  /* ---------------- teaser: sliding wall of action-register maps ---------------- */
+  // One row per policy; each row cycles through the six tasks with shoulder and wrist cameras.
+  // Clips (assets/attn/wall) are the attention map screened over the camera image, 16 s of
+  // rollout at 2x. Tiles wrap around, and only the ones on screen decode.
   const TASKS = [
     ["AppleAndYogurtInBowlTask", "Apple and yogurt into the bowl"],
     ["CondimentsInBinTask", "Condiments into the bin"],
@@ -641,50 +631,113 @@ footer { text-align: center; font-size: 12px; color: var(--faint); }
     ["RecycleCartonTask", "Recycle the carton"],
     ["YellowAndWhiteObjectsInBinTask", "Yellow and white objects into the bin"],
   ];
-  const attn = { policy: "pi05", view: "shoulder" };
-  const grid = document.getElementById("attn-grid");
-  const cells = TASKS.map(([key, name]) => {
-    const card = document.createElement("div");
-    card.className = "video-card";
-    const media = document.createElement("div");
-    media.className = "media";
-    const v = makeVideo(`assets/attn/pi05_shoulder_${key}.mp4?v=recorded-time`);
-    const overlay = document.createElementNS(SVGNS, "svg");
-    overlay.setAttribute("class", "sites-overlay");
-    overlay.setAttribute("preserveAspectRatio", "none");
-    overlay.setAttribute("aria-hidden", "true");
-    media.append(v, overlay);
+  const WALL_ROWS = [
+    { policy: "pi05", label: "π<sub>0.5</sub>", dir: -1, start: 0 },
+    { policy: "pi0", label: "π<sub>0</sub>", dir: 1, start: 3 },
+    { policy: "gr00t", label: "GR00T N1.6", dir: -1, start: 1 },
+  ];
+  const WALL_SPEED = 0.22;  // tile heights per second
+  function sitesSVG(policy, view) {
+    const rows = policy === "gr00t" ? 9 : 16;
+    const svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("viewBox", `0 0 16 ${rows}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    for (const [r, c] of SITES[policy][view]) {
+      const rect = document.createElementNS(SVGNS, "rect");
+      rect.setAttribute("x", c + 0.06); rect.setAttribute("y", r + 0.06);
+      rect.setAttribute("width", 0.88); rect.setAttribute("height", 0.88); rect.setAttribute("rx", 0.12);
+      svg.appendChild(rect);
+    }
+    return svg;
+  }
+  const wall = document.getElementById("reg-wall");
+  const wallRows = WALL_ROWS.map((r, ri) => {
+    const row = document.createElement("div");
+    row.className = "reg-row";
+    const track = document.createElement("div");
+    track.className = "reg-track";
     const label = document.createElement("div");
-    label.className = "video-card-title"; label.textContent = name;
-    card.append(media, label);
-    grid.appendChild(card);
-    return { key, v, overlay };
+    label.className = "reg-row-label";
+    label.innerHTML = r.label;
+    row.append(track, label);
+    wall.appendChild(row);
+    const tiles = [];
+    for (let k = 0; k < 12; k++) {
+      const [key, name] = TASKS[(r.start + k) % 6];
+      const view = ((k + ri) % 2 === 0) !== (k >= 6) ? "shoulder" : "wrist";
+      const el = document.createElement("div");
+      el.className = "reg-tile" + (r.policy === "gr00t" ? " wide" : "");
+      el.title = `${name}, ${view} camera`;
+      const v = document.createElement("video");
+      v.muted = true; v.loop = true; v.playsInline = true; v.preload = "none";
+      v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("loop", "");
+      v.poster = `assets/attn/wall/${r.policy}_${view}_${key}.jpg`;
+      v.dataset.src = `assets/attn/wall/${r.policy}_${view}_${key}.mp4`;
+      const tag = document.createElement("span");
+      tag.className = "vtag";
+      tag.textContent = view === "wrist" ? "Wrist" : "Shoulder";
+      el.append(v, sitesSVG(r.policy, view), tag);
+      track.appendChild(el);
+      tiles.push({ el, v, on: false });
+    }
+    return { ...r, track, tiles, W: 0, w: 0, h: 0, gap: 0 };
   });
-  // Each clip is [camera | heatmap], two equal halves on the same token grid,
-  // so every site is outlined once in each half.
-  function drawSites(svg, policy, view) {
-    const rows = policy === "gr00t" ? 9 : 16, cols = 16;
-    svg.setAttribute("viewBox", `0 0 ${2 * cols} ${rows}`);
-    svg.replaceChildren();
-    for (const half of [0, cols]) {
-      for (const [r, c] of SITES[policy][view]) {
-        const rect = document.createElementNS(SVGNS, "rect");
-        rect.setAttribute("x", half + c + 0.04); rect.setAttribute("y", r + 0.04);
-        rect.setAttribute("width", 0.92); rect.setAttribute("height", 0.92);
-        svg.appendChild(rect);
-      }
+  function measureWall() {
+    const gap = parseFloat(getComputedStyle(wall).getPropertyValue("--gap")) || 12;
+    for (const r of wallRows) {
+      r.W = r.track.clientWidth; r.h = r.track.clientHeight;
+      r.w = r.tiles[0].el.offsetWidth; r.gap = gap;
     }
   }
-  function renderAttn() {
-    grid.classList.toggle("wide-clips", attn.policy === "gr00t");
-    for (const c of cells) {
-      setClip(c.v, `assets/attn/${attn.policy}_${attn.view}_${c.key}.mp4?v=recorded-time`);
-      drawSites(c.overlay, attn.policy, attn.view);
+  function setTile(t, on) {
+    if (t.on === on) return;
+    t.on = on;
+    if (on) {
+      if (!t.v.src) t.v.src = t.v.dataset.src;
+      const p = t.v.play(); if (p && p.catch) p.catch(() => {});
+    } else if (!t.v.paused) t.v.pause();
+  }
+  let wallT = 0, wallK = 1, wallLast = 0, wallHover = false, wallInView = false, wallRAF = 0;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function layoutWall() {
+    for (const r of wallRows) {
+      const step = r.w + r.gap, total = step * r.tiles.length;
+      const shift = r.dir * WALL_SPEED * r.h * wallT;
+      r.tiles.forEach((t, k) => {
+        const x = ((k * step + shift) % total + total) % total - step;
+        t.el.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
+        setTile(t, wallInView && x < r.W + 120 && x + r.w > -120);
+      });
     }
   }
-  for (const c of cells) drawSites(c.overlay, attn.policy, attn.view);
-  seg(document.getElementById("attn-policy"), (v) => { attn.policy = v; renderAttn(); });
-  seg(document.getElementById("attn-view"), (v) => { attn.view = v; renderAttn(); });
+  function wallFrame(now) {
+    wallRAF = 0;
+    if (!wallInView) return;
+    const dt = wallLast ? Math.min(0.1, (now - wallLast) / 1000) : 0;
+    wallLast = now;
+    const target = wallHover || reduceMotion.matches ? 0 : 1;
+    wallK += (target - wallK) * Math.min(1, dt * 5);   // ease to a stop on hover
+    wallT += dt * wallK;
+    layoutWall();
+    wallRAF = requestAnimationFrame(wallFrame);
+  }
+  function startWall() {
+    if (!wallRAF) { wallLast = 0; wallRAF = requestAnimationFrame(wallFrame); }
+  }
+  measureWall();
+  layoutWall();
+  if ("ResizeObserver" in window) new ResizeObserver(() => { measureWall(); layoutWall(); }).observe(wall);
+  else window.addEventListener("resize", () => { measureWall(); layoutWall(); });
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([e]) => {
+      wallInView = e.isIntersecting;
+      layoutWall();
+      if (wallInView) startWall();
+    }, { rootMargin: "100px 0px" }).observe(wall);
+  } else { wallInView = true; layoutWall(); startWall(); }
+  wall.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") wallHover = true; });
+  wall.addEventListener("pointerleave", () => { wallHover = false; });
 
   /* ---------------- bar charts ---------------- */
   const tip = document.getElementById("tip");
