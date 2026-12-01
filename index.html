@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RegiSteer</title>
+<meta name="description" content="RegiSteer steers pretrained robot policies through the visual tokens they use to represent padding and background. It improves object placement on RoboLab and restores OpenVLA success after objects move.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600&family=Google+Sans+Code:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/replay/rollouts.css?v=featured-toggles-1">
+<script defer src="assets/replay/rollouts.js?v=featured-toggles-1"></script>
+<link rel="stylesheet" href="assets/results.css?v=10">
+<script defer src="assets/results.js?v=8"></script>
+<script defer src="assets/method.js?v=3"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --ink: #1c1b1f;
+  --muted: #55595e;
+  --faint: #868a8f;
+  --panel-strong: #eef3f7;
+  --accent: #1d5c86;
+  --accent-2: #2878b0;
+  --accent-soft: rgba(137, 207, 240, 0.24);
+  --accent-line: rgba(70, 155, 210, 0.75);
+  --shadow: rgba(16, 16, 24, 0.12);
+  --line: rgba(0, 0, 0, 0.08);
+  --reg: var(--accent-2);
+  --content: #a8b2b9;
+  --radius: 14px;
+  --mono: "Google Sans Code", "SFMono-Regular", Menlo, Consolas, monospace;
+  --sans: "Google Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100vh;
+  position: relative;
+  overflow-x: hidden;
+}
+body::before {
+  content: "";
+  position: absolute; top: 0; left: 0; right: 0; height: 400px;
+  background: linear-gradient(180deg, rgba(137, 207, 240, 0.42) 0%, rgba(245, 251, 255, 0) 100%);
+  pointer-events: none; z-index: 0;
+}
+sub { font-size: 70%; }
+
+.paper {
+  max-width: 1220px; margin: 0 auto; padding: 32px 20px 64px;
+  display: flex; flex-direction: column; gap: 34px;
+  position: relative; z-index: 1;
+}
+
+/* ---------- hero (as on the InvAct page) ---------- */
+.paper-hero { display: flex; flex-direction: column; gap: 10px; }
+.paper-hero.centered { align-items: center; text-align: center; }
+.paper-logos { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: nowrap; max-width: 100%; }
+.paper-logos > * { align-self: center; }
+.logo-link { display: inline-flex; align-items: center; text-decoration: none; }
+.paper-logo-img { height: 28px; width: auto; display: block; object-fit: contain; }
+.logo-google { height: 34px; }
+.logo-ethar { height: 52px; }
+.logo-ethz { height: 28px; }
+.logo-mpi { height: 52px; }
+.logo-vlg { height: 40px; }
+.paper-title { font-size: clamp(28px, 4vw, 44px); font-weight: 600; margin: 0; line-height: 1.25; }
+.paper-authors { font-size: 15px; color: var(--muted); line-height: 1.7; }
+.paper-meta { font-size: 13px; color: var(--accent); }
+.paper-link { color: inherit; text-decoration: none; border-bottom: 1px solid rgba(29, 92, 134, 0.3); }
+.paper-link:hover { border-bottom-color: rgba(29, 92, 134, 0.8); }
+.paper-link.soon { border-bottom-style: dashed; cursor: default; }
+
+/* ---------- sections ---------- */
+.paper-section { display: flex; flex-direction: column; gap: 11px; }
+.paper-section h2 { font-size: 20px; font-weight: 600; margin: 0; }
+.paper-section h3 { font-size: 16px; font-weight: 600; margin: 0; }
+.paper-section p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--muted); }
+.paper-section p + p { margin-top: 2px; }
+.paper-section p strong, .paper-section p b { color: var(--ink); font-weight: 600; }
+.centered-section { text-align: center; }
+.paper-section > p, .centered-section p { max-width: 72ch; }
+.centered-section p { margin: 0 auto; }
+.centered-section > p { width: 100%; max-width: 100ch; }
+.findings { gap: 22px; }
+.findings > h2, #method > h2 { text-align: center; font-size: clamp(24px, 2.2vw, 28px); }
+.findings-list { display: grid; gap: clamp(26px, 3vw, 42px); margin: 0; padding-inline-start: 1.85rem; }
+.findings-list > li { min-width: 0; padding-inline-start: .2rem; }
+.findings-list > li::marker { color: var(--accent); font-weight: 600; font-size: 21px; }
+.findings-list h3 { font-size: clamp(18px, 1.8vw, 22px); line-height: 1.3; text-wrap: balance; }
+.findings-list h4 { margin: 0; font-size: 16px; }
+.findings .metric-stack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.method-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 28px; align-items: start; }
+.method-notes { display: flex; flex-direction: column; gap: 12px; }
+.figure-caption { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.figure-caption b { color: var(--ink); font-weight: 600; }
+a.inline { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(29, 92, 134, 0.3); }
+
+/* ---------- pills, switch ---------- */
+.controls-row { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+.controls-row.center { justify-content: center; }
+.ctl { display: inline-flex; align-items: center; gap: 8px; }
+.ctl-label { font-size: 13px; color: var(--faint); }
+.pills { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.pills button {
+  font: inherit; font-size: 12px; letter-spacing: 0.02em; line-height: 1.3;
+  border: 1px solid rgba(0, 0, 0, 0.12); background: #fff; color: #101117;
+  padding: 6px 14px; border-radius: 999px; cursor: pointer; transition: all 0.2s ease;
+}
+.pills button:hover { border-color: var(--accent-line); }
+.pills button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: #164a6e; font-weight: 500; }
+.pills.small button { font-size: 11px; padding: 4px 10px; }
+
+/* ---------- cards ---------- */
+.video-card { display: flex; flex-direction: column; gap: 6px; text-align: left; position: relative; min-width: 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 26px; }
+.rank { font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.rank.query { color: var(--accent-2); font-weight: 600; }
+.video-card-title { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.media { position: relative; border-radius: 10px; overflow: hidden; background: #0b0f16; }
+.media video, .media img { display: block; width: 100%; height: auto; }
+.speed {
+  position: absolute; right: 6px; top: 6px; font-size: 10px; color: #fff; background: rgba(0, 0, 0, 0.55);
+  padding: 2px 7px; border-radius: 999px;
+}
+.figure-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+
+/* ---------- teaser ---------- */
+.attn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 320px)); justify-content: center; gap: 16px; }
+.attn-grid.wide-clips { grid-template-columns: repeat(2, minmax(0, 488px)); }
+.sites-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sites-overlay rect { stroke: #5fc3ff; stroke-opacity: .60; stroke-width: 1.25px; fill: #50b4ff; fill-opacity: .08; vector-effect: non-scaling-stroke; }
+
+/* ---------- metric cards ---------- */
+.metric-stack { display: flex; flex-direction: column; gap: 18px; padding-top: 2px; }
+.metric-card { display: flex; flex-direction: column; gap: 4px; }
+.metric-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.metric-value { font-size: 26px; color: var(--accent-2); line-height: 1.15; }
+.metric-value small { font-size: 14px; color: var(--faint); }
+.metric-label sub, .metric-note sub { font-size: 70%; }
+.metric-note { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+/* ---------- bar charts ---------- */
+.chart { padding-top: 2px; }
+.chart-title { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+.chart-sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; line-height: 1.45; }
+.legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-bottom: 10px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 2px 12px; align-items: center; }
+.bars .lab { font-size: 13px; color: var(--ink); white-space: nowrap; }
+.bars .lab.dim { color: transparent; }
+.bars .track { position: relative; height: 16px; }
+.bars .track::before {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(to right, #e7e7e7 0 1px, transparent 1px var(--step, 25%));
+}
+.bars .bar { position: absolute; left: 0; top: 1px; bottom: 1px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.bars .bar.reg { background: var(--reg); }
+.bars .bar.content { background: var(--content); }
+.bars .val { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; min-width: 3em; }
+.bars .row-hit { display: contents; }
+.bars .gap { grid-column: 1 / -1; height: 8px; }
+.bars .ticks { position: relative; height: 18px; margin-top: 4px; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.bars .ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.bars .ticks span:first-child { transform: none; }
+.bars .ticks span:last-child { transform: translateX(-100%); }
+.tip {
+  position: fixed; pointer-events: none; z-index: 10; background: #1c1b1f; color: #fff; font-size: 12px; line-height: 1.4;
+  padding: 6px 9px; border-radius: 8px; max-width: 260px; opacity: 0; transition: opacity .1s;
+}
+
+/* ---------- players ---------- */
+
+/* ---------- compact sections ---------- */
+details.abstract summary {
+  cursor: pointer; font-size: 15px; font-weight: 600; color: var(--accent); list-style: none; display: inline-block;
+  border-bottom: 1px solid rgba(29, 92, 134, 0.3);
+}
+details.abstract summary::-webkit-details-marker { display: none; }
+details.abstract summary::after { content: " +"; font-weight: 400; }
+details.abstract[open] summary::after { content: " −"; }
+details.abstract p { margin-top: 12px; }
+.limits-copy { display: grid; gap: 10px; }
+.limits-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+
+pre.bib {
+  background: var(--panel-strong); border-radius: 12px; padding: 16px 18px; font-family: var(--mono); font-size: 13px; line-height: 1.55;
+  overflow-x: auto; margin: 0; color: var(--ink); position: relative;
+}
+.copy {
+  position: absolute; right: 10px; top: 10px; font: inherit; font-family: var(--sans); font-size: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.12); background: #fff; color: var(--muted); border-radius: 999px; padding: 3px 12px; cursor: pointer;
+}
+footer { text-align: center; font-size: 12px; color: var(--faint); }
+
+@media (max-width: 900px) {
+  .method-grid { grid-template-columns: 1fr; }
+  .attn-grid { grid-template-columns: repeat(2, minmax(0, 320px)); }
+  .attn-grid.wide-clips { grid-template-columns: minmax(0, 488px); }
+  .limits-grid { grid-template-columns: 1fr 1fr; }
+  .limits-grid > .limits-copy { grid-column: 1 / -1; }
+  .paper-logos { flex-wrap: wrap; row-gap: 8px; }
+}
+@media (max-width: 700px) {
+  .findings .metric-stack { grid-template-columns: 1fr; gap: 8px; }
+  .findings .metric-stack .metric-card { display: grid; grid-template-columns: 6.5rem 1fr; align-items: baseline; }
+  .paper { padding: 24px 12px 48px; gap: 28px; }
+  .paper-logos { gap: 10px; }
+  .logo-google { height: 24px; }
+  .logo-ethar, .logo-mpi { height: 38px; }
+  .logo-vlg { height: 28px; }
+  .logo-ethz { height: 20px; }
+  .attn-grid { gap: 10px; }
+  .figure-row { grid-template-columns: 1fr; }
+  .bars .ticks span.minor { display: none; }
+}
+</style>
+</head>
+<body>
+<main class="paper">
+
+<header class="paper-hero centered" id="top">
+<div class="paper-logos" aria-label="Institution logos">
+<a href="https://arvr.google.com/" class="logo-link" aria-label="Google AR & VR">
+<img class="paper-logo-img logo-google" src="assets/logos/google-2015.svg" width="272" height="92" alt="Google" />
+</a>
+<a href="https://vlg.inf.ethz.ch/" class="logo-link" aria-label="VLG">
+<img class="paper-logo-img logo-vlg" src="assets/logos/vlg.png" alt="VLG" />
+</a>
+<a href="https://ethar.ethz.ch/" class="logo-link" aria-label="ETH AR Lab">
+<img class="paper-logo-img logo-ethar" src="assets/logos/ethar.png" alt="ETH AR Lab" />
+</a>
+<a href="https://inf.ethz.ch/" class="logo-link" aria-label="ETH Zurich">
+<img class="paper-logo-img logo-ethz" src="assets/logos/ethz.svg" alt="ETH Zurich" />
+</a>
+<a href="https://geometric-rl.mpi-inf.mpg.de/" class="logo-link" aria-label="MPI">
+<img class="paper-logo-img logo-mpi" src="assets/logos/mpi.svg" alt="MPI" />
+</a>
+</div>
+  <h1 class="paper-title">Steering Policies with Emergent Registers</h1>
+  <div class="paper-authors">
+    <a href="#" class="paper-link">Bahri Batuhan Bilecen</a> ·
+    <a href="#" class="paper-link">Korrawe Karunratanakul</a> ·
+    <a href="#" class="paper-link">Vasileios Choutas</a> ·
+    <a href="#" class="paper-link">Thabo Beeler</a> ·
+    <a href="#" class="paper-link">Bernt Schiele</a> ·
+    <a href="#" class="paper-link">Jan Eric Lenssen</a> ·
+    <a href="#" class="paper-link">Siyu Tang</a>
+  </div>
+  <div class="paper-meta">
+    <a href="assets/paper.pdf" class="paper-link">Paper</a> ·
+    <a href="#featured-rollouts" class="paper-link">3D rollouts</a> ·
+    <span class="paper-link soon" title="Coming soon">Code (coming soon)</span> ·
+    <a href="#bibtex" class="paper-link">BibTeX</a>
+  </div>
+</header>
+
+<section class="paper-section centered-section">
+  <p><strong>Even the background and padding in an image sent to a robot policy can influence movement.</strong>
+    Vision-language-action (VLA) policies consistently attend to the same few patches in these regions
+    across tasks and environments. We call these patches <strong>action registers</strong>.
+    They receive unusually strong cross-attention from the policy’s action tokens.
+    Changing the register embeddings can substantially alter the predicted action chunk.</p>
+  <p><strong>RegiSteer</strong> steers such registers to guide the end effector towards a 3D target without any training.
+    It works with both specialist and generalist VLAs. The registers’ strong influence on motion enables precise
+    manipulation. At the same time, the VLA’s learned visual priors help it correct its reach even when waypoints
+    are noisy. RegiSteer can also steer the arm away from keep-out regions without adding waypoints.</p>
+  <details class="abstract">
+    <summary>Paper abstract</summary>
+    <p>Vision-language-action (VLA) policies acquire rich manipulation skills, yet deployment may require using these skills in
+      ways not seen during training, such as manipulating new objects, correcting an ongoing reach, or avoiding a designated
+      region. Test-time steering can provide guidance to the policy for these issues without retraining. Prior steering methods
+      largely modify the action-generation process, such as its latent noise or flow dynamics. We instead ask whether steering
+      can act through visual representations within the VLM backbone. Across multiple VLAs, we find that action tokens
+      concentrate attention on visually uninformative image patches, resembling registers in Vision Transformers. We call these
+      <em>action registers</em>. Surprisingly, masking attention to action registers changes predicted trajectories far more than
+      masking attention to task-relevant image tokens. We therefore introduce RegiSteer, which applies test-time residuals to
+      action registers to steer frozen VLAs toward desired Cartesian directions while leaving detailed manipulation to the policy.
+      RegiSteer improves manipulation across generalist and specialist policies without weight updates, remains robust to noisy
+      spatial guidance, and supports spatial safety constraints.</p>
+  </details>
+</section>
+
+<section class="paper-section" aria-label="Camera views and attention maps">
+  <div class="controls-row center">
+    <div class="ctl"><span class="ctl-label">Policy</span>
+      <div class="pills" id="attn-policy">
+        <button data-v="pi05" aria-pressed="true">π<sub>0.5</sub></button>
+        <button data-v="pi0" aria-pressed="false">π<sub>0</sub></button>
+        <button data-v="gr00t" aria-pressed="false">GR00T N1.6</button>
+      </div>
+    </div>
+    <div class="ctl"><span class="ctl-label">Camera</span>
+      <div class="pills" id="attn-view">
+        <button data-v="shoulder" aria-pressed="true">Shoulder</button>
+        <button data-v="wrist" aria-pressed="false">Wrist</button>
+      </div>
+    </div>
+  </div>
+  <div class="attn-grid" id="attn-grid"></div>
+</section>
+
+<section class="paper-section" id="featured-rollouts" aria-labelledby="featured-heading">
+  <div class="featured-intro"><h2 id="featured-heading">What can RegiSteer do?</h2><a class="inline" href="#reach-replay">Full RoboLab gallery ↓</a></div>
+  <div class="replay-grid">
+    <article class="rollout-card featured-replay" id="replay-stack" data-task="stack" data-reference-paths="base" aria-labelledby="heading-stack" aria-busy="true">
+      <header class="featured-head"><h3 id="heading-stack">Solve precise pick &amp; place manipulation</h3></header>
+    </article>
+    <article class="rollout-card featured-replay" id="replay-ramekin" data-task="ramekin" data-reference-paths="base reg original" data-policy="openvla" aria-labelledby="heading-ramekin" aria-busy="true">
+      <header class="featured-head"><h3 id="heading-ramekin">Recover an overfit policy while still keeping manipulation capabilities</h3></header>
+    </article>
+    <article class="rollout-card featured-replay" id="replay-noisy-waypoints" data-task="noisy-waypoints" data-reference-paths="ik" aria-labelledby="heading-noisy-waypoints" aria-busy="true">
+      <header class="featured-head"><h3 id="heading-noisy-waypoints">Be robust to noisy waypoint guidance</h3></header>
+    </article>
+    <article class="rollout-card featured-replay" id="replay-keepout" data-task="keepout" data-reference-paths="base" aria-labelledby="heading-keepout" aria-busy="true">
+      <header class="featured-head"><h3 id="heading-keepout">Support keep-out regions without new waypoints</h3></header>
+    </article>
+  </div>
+  <noscript>Enable JavaScript to explore the rollouts in 3D.</noscript>
+</section>
+
+<template id="rollout-controls-template">
+    <div class="rollout-controls">
+      <div class="roll-switch" role="group" aria-label="Displayed method">
+        <button type="button" data-mode="base" aria-pressed="false"><i class="trace-dot"></i><span>Without steering</span></button>
+        <button type="button" data-mode="reg" aria-pressed="true"><i class="trace-dot"></i><span>With RegiSteer</span></button>
+        <button type="button" data-mode="ik" aria-pressed="false"><i class="trace-dot"></i>IK-EE</button>
+        <button type="button" data-mode="frs" aria-pressed="false"><i class="trace-dot"></i>FRS</button>
+        <button type="button" data-mode="flow" aria-pressed="false"><i class="trace-dot"></i>Flow Control</button>
+      </div>
+    </div>
+    <div class="roll-loading" id="roll-loading" role="status">Loading the recorded rollout…</div>
+    <div id="roll-content" hidden>
+      <div class="rollout-panels">
+        <div class="rollout-stage">
+          <canvas class="roll-arm" id="roll-arm" tabindex="0" aria-label="3D replay of the Franka arm and its gripper motion. Drag to orbit. Shift-drag or drag with two fingers to pan. Arrow keys orbit, Shift and arrow keys pan, plus and minus zoom, and Home resets the view."></canvas>
+          <video class="roll-film" id="roll-film" muted playsinline preload="metadata" hidden aria-label="Recorded simulator view of the selected rollout"></video>
+          <svg class="roll-overlays" id="roll-overlays" aria-label="Rollout annotations" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <marker id="roll-arrowhead" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="white" stroke="#475954" stroke-width=".6"/></marker>
+              <clipPath id="roll-picture-clip"><rect/></clipPath>
+            </defs>
+            <g><g class="region-layer"></g><g class="waypoint-layer"></g></g>
+          </svg>
+          <div class="roll-monitor">
+            <button type="button" class="roll-monitor-toggle" id="roll-monitor-toggle" aria-expanded="false" aria-controls="roll-monitor-key" aria-label="Enlarge cameras and attention maps" title="Enlarge cameras and attention maps">
+              <video class="roll-monitor-video" id="roll-monitor-video" muted playsinline preload="auto" aria-hidden="true"></video>
+              <svg class="roll-register-grid" id="roll-register-grid" viewBox="0 0 32 32" aria-hidden="true"></svg>
+            </button>
+            <div class="roll-monitor-key" id="roll-monitor-key" hidden>
+              <span>Shoulder above wrist · Attention on right</span>
+              <span>Maps show frozen π<sub>0.5</sub> attention on sampled frames.</span>
+              <label><input type="checkbox" id="roll-regs" checked> Show action registers</label>
+            </div>
+          </div>
+          <span class="roll-marker-detail" id="roll-marker-detail" role="status" hidden></span>
+          <span class="roll-clearance" id="roll-clearance" hidden></span>
+          <div class="roll-orbit" id="roll-hint">Drag to orbit · Shift-drag to pan · Scroll to zoom</div>
+          <figure class="roll-inset" id="roll-inset" hidden><canvas width="320" height="220" aria-label="Selected gripper path from above"></canvas><figcaption>Path from above</figcaption></figure>
+        </div>
+      </div>
+      <div class="roll-timeline">
+        <button type="button" class="roll-play" id="roll-play">Replay rollout</button>
+        <div class="roll-camera-controls" id="roll-camera-controls" hidden>
+          <button type="button" id="roll-pan" class="roll-pan" aria-pressed="false" aria-controls="roll-arm">Pan view</button>
+          <button type="button" id="roll-reset" aria-controls="roll-arm">Reset view</button>
+        </div>
+        <label class="roll-speed">Speed <select class="roll-speed" id="roll-speed" aria-label="Playback speed">
+          <option value="1">1×</option><option value="4">4×</option><option value="8" selected>8×</option>
+        </select></label>
+        <input class="roll-scrub" id="roll-scrub" type="range" min="0" max="864" value="864" step="1" aria-label="Rollout time">
+        <output for="roll-scrub" class="roll-time" id="roll-time"></output>
+      </div>
+      <div class="roll-path-legend" id="roll-trajectory-legend" role="group" aria-label="Recorded gripper trajectories" hidden></div>
+      <div class="roll-foot"><p class="roll-result" id="roll-result" aria-live="polite"></p><span id="roll-path-note">The line follows the midpoint between the finger pads.</span></div>
+      <div class="roll-figure-note" id="roll-figure-note" hidden>
+        <span>Hammers placed in the right bin</span>
+        <strong>RegiSteer 2/2 · IK-EE 0/2 · Flow Control 0/2 · FRS 1/2</strong>
+        <p>All runs start from identical poses. RegiSteer, Flow Control, and FRS use seed 3. IK-EE uses seed 0. The additional unsteered run uses seed 2.</p>
+      </div>
+    </div>
+</template>
+
+<section class="paper-section findings" id="findings" aria-labelledby="findings-heading">
+  <h2 id="findings-heading">Findings</h2>
+  <ol class="findings-list">
+    <li>
+      <section class="paper-section" id="attention" aria-labelledby="attention-heading">
+        <h3 id="attention-heading">VLA action tokens show strong cross-attention to visually uninformative patches</h3>
+        <div class="method-grid">
+          <div class="method-notes">
+            <p>In π<sub>0</sub> and π<sub>0.5</sub>, action tokens attend most strongly to the black padding around the camera image.
+              GR00T N1.6 uses unpadded images, and its attention peaks on static background patches near the edges and corners.</p>
+            <p>We call the patches that repeatedly draw this attention <strong>action registers</strong>, after the
+              <a class="inline" href="https://arxiv.org/abs/2309.16588">registers observed in vision transformers</a>.</p>
+          </div>
+          <div class="metric-stack">
+            <div class="metric-card"><div class="metric-value">60%</div><div class="metric-note">of π<sub>0.5</sub>’s visual attention goes to padding when it predicts actions.</div></div>
+            <div class="metric-card"><div class="metric-value">99.7%</div><div class="metric-note">of patches in π<sub>0.5</sub>’s top 1% by attention fall in the padding.</div></div>
+            <div class="metric-card"><div class="metric-value">2.2–7.9×</div><div class="metric-note">as much attention per patch on the border as in the scene, across the three policies.</div></div>
+          </div>
+        </div>
+      </section>
+    </li>
+    <li>
+      <section class="paper-section" id="fixed" aria-labelledby="fixed-heading">
+        <h3 id="fixed-heading">Register locations persist across tasks and camera swaps</h3>
+        <div class="method-grid">
+          <div class="method-notes">
+            <p>For each policy and camera, we identified the patches that ranked in the top 10% for attention on
+              <em>every</em> one of six tasks. For π<sub>0.5</sub>, 35 patches met that criterion across the shoulder and wrist views.</p>
+            <p>We then replaced the left-shoulder image with the right-shoulder image of the same scene, keeping the
+              wrist image, robot state, and instruction fixed. For π<sub>0.5</sub>, the overlap score was <strong>0.82</strong>
+              for register locations and <strong>0.17</strong> for high-attention scene patches.</p>
+          </div>
+          <div class="chart" id="chart-view"></div>
+        </div>
+      </section>
+    </li>
+    <li>
+      <section class="paper-section" id="influence" aria-labelledby="influence-heading">
+        <h3 id="influence-heading">Blocking cross-attention to registers changes the predicted action chunk</h3>
+        <div class="method-grid">
+          <div class="method-notes">
+            <p>We held the inputs fixed and compared each masked action chunk with the original. Across five RoboLab tasks,
+              blocking π<sub>0.5</sub>’s attention to its 35 registers changed the predicted 3D gripper path by about
+              <strong>19%</strong> on average. Blocking attention to all scene-content patches changed it by about <strong>8%</strong>.</p>
+            <p>Adjusting just those registers produced <strong>87%</strong> of the steering gain from adjusting all 196 padding patches.
+              The same number of randomly chosen padding patches produced 40%.</p>
+          </div>
+          <div class="chart" id="chart-mask"></div>
+        </div>
+        <section class="paper-section" id="steering-methods" aria-labelledby="steering-methods-heading">
+          <h4 id="steering-methods-heading">Why do other steering methods struggle with object placement?</h4>
+          <p>We compare steering methods from several domains. RegiSteer places the most objects per episode
+            on average, with low gripper jerk, high steering gain, and strong alignment with the requested direction.</p>
+          <div class="channels-detail" id="table-1">
+            <div class="channels-scroll" tabindex="0" role="region" aria-label="Steering comparison. Scroll horizontally to see all measurements."><table><caption>Frozen π<sub>0.5</sub> on an empty table and on the CondimentsInBin task</caption>
+              <thead><tr><th rowspan="2" scope="col">Steering condition</th><th colspan="2" scope="colgroup">One action chunk · empty table</th><th colspan="3" scope="colgroup">Full rollout · cluttered table</th></tr>
+              <tr><th scope="col">Gain ↑</th><th scope="col">Alignment ↑</th><th scope="col">Gripper jerk ↓</th><th scope="col">Other joints’ jerk ↓</th><th scope="col">Placed ↑</th></tr></thead><tbody><tr><th scope="row">Base (no steering)</th><td>—</td><td>—</td><td>6.24 ± 1.28</td><td>5.74 ± 2.36</td><td>0.60 ± 0.60</td></tr>
+        <tr><th scope="row">Base, one prompt per object</th><td>—</td><td>—</td><td>5.21 ± 1.88</td><td>5.84 ± 2.62</td><td>0.50 ± 0.50</td></tr>
+        <tr><th scope="row">Append tokens to inputs <span class="method-citation">(Sohn et al., 2023)</span></th><td>7.62 ± 23.3</td><td>0.140 ± 0.610</td><td>—</td><td>—</td><td>0</td></tr>
+        <tr><th scope="row">Residual on content tokens <span class="method-citation">(Das et al., 2023)</span></th><td>1.46 ± 2.6</td><td>0.620 ± 0.340</td><td>6.27 ± 0.48</td><td>5.91 ± 0.72</td><td>0.20 ± 0.20</td></tr>
+        <tr><th scope="row">Concept neurons <span class="method-citation">(Häon et al., 2025)</span></th><td>0.22 ± 0.96</td><td>0.213 ± 0.611</td><td>—</td><td>—</td><td>0</td></tr>
+        <tr><th scope="row">DynaGuide <span class="method-citation">(Du &amp; Song, 2025)</span></th><td>2.79 ± 4.04</td><td>0.332 ± 0.508</td><td>49.82 ± 12.45</td><td>45.31 ± 12.97</td><td>0</td></tr>
+        <tr><th scope="row">DSRL <span class="method-citation">(Wagenmaker et al., 2025)</span></th><td>5.81 ± 4.03</td><td>0.892 ± 0.139</td><td>13.63 ± 11.70</td><td>8.86 ± 6.91</td><td>0</td></tr>
+        <tr><th scope="row">FRS (analytic) <span class="method-citation">(Tang et al., 2026)</span></th><td>3.43 ± 16.3</td><td>0.086 ± 0.575</td><td>—</td><td>—</td><td>0</td></tr>
+        <tr><th scope="row">FRS (nudge) <span class="method-citation">(Tang et al., 2026)</span></th><td>2.08 ± 1.08</td><td>0.971 ± 0.027</td><td>5.71 ± 1.00</td><td>5.33 ± 1.28</td><td>0.60 ± 0.60</td></tr>
+        <tr><th scope="row">ζ-controller <span class="method-citation">(Buurmeijer et al., 2026)</span></th><td>0.46 ± 0.85</td><td>0.310 ± 0.504</td><td>4.77 ± 2.16</td><td>3.77 ± 1.03</td><td>0.20 ± 0.20</td></tr>
+        <tr><th scope="row">OmniGuide <span class="method-citation">(Song et al., 2026)</span></th><td>4.23 ± 4.07</td><td>0.635 ± 0.387</td><td>23.69 ± 10.49</td><td>22.88 ± 7.00</td><td>0.50 ± 0.50</td></tr>
+        <tr><th scope="row">Flow Control <span class="method-citation">(Kao et al., 2026)</span></th><td>3.31 ± 2.41</td><td>0.815 ± 0.242</td><td>6.61 ± 1.92</td><td>6.50 ± 2.65</td><td>0.80 ± 0.49</td></tr>
+        <tr class="our-row"><th scope="row">RegiSteer</th><td>7.16 ± 8.0</td><td>0.880 ± 0.210</td><td>4.76 ± 1.09</td><td>4.77 ± 0.44</td><td>2.46 ± 0.50</td></tr>
+        <tr><th scope="row">Residual on actions (residual IK-EE)</th><td>9.12</td><td>0.903</td><td>6.31 ± 1.33</td><td>5.80 ± 2.41</td><td>0.50 ± 0.50</td></tr>
+        <tr><th scope="row">IK-EE</th><td>30.69</td><td>0.920</td><td>6.11 ± 2.76</td><td>7.67 ± 2.30</td><td>2.08 ± 0.73</td></tr>
+        </tbody></table></div>
+            <p>We evaluated each method with 10 shared seeds and five rollouts per seed. Gain measures displacement along the requested direction relative to unsteered drift. Alignment is the cosine between requested and predicted motion. Jerk measures abrupt changes in motion during transport (m/s³). A dash in a jerk column means the policy never grasped an object.</p>
+          </div>
+        </section>
+      </section>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ METHOD ============ -->
+<section class="paper-section" id="method" aria-labelledby="method-heading">
+  <h2 id="method-heading">Method</h2>
+  <figure class="method-diagram" id="method-figure" data-phase="predict" aria-label="RegiSteer action-head unrolling and steering">
+    <div class="method-controls">
+      <div class="method-phases" role="group" aria-label="Steering calculation">
+        <button type="button" data-phase-button="predict" aria-pressed="true">Predict motion</button>
+        <button type="button" data-phase-button="gradient" aria-pressed="false">Trace gradient</button>
+        <button type="button" data-phase-button="apply" aria-pressed="false">Apply offset</button>
+      </div>
+      <button class="method-play" type="button">Play sequence</button>
+    </div>
+    <div class="method-schematic">
+      <svg class="method-wide" viewBox="0 0 890 255" role="img" aria-label="A single VLM pass conditions four successive uses of the same action head. The gradient flows back through all four steps to update the visual registers."></svg>
+      <svg class="method-narrow" viewBox="0 0 360 332" role="img" aria-label="A single VLM pass conditions four successive uses of the same action head. The gradient flows back through all four steps to update the visual registers."></svg>
+      <ul class="method-objectives" aria-label="Steering objectives">
+        <li><strong>Waypoint direction</strong></li>
+        <li>Wrist rotation</li>
+        <li>Gripper closure</li>
+        <li>Movement speed</li>
+      </ul>
+    </div>
+    <figcaption class="method-step-note">
+      <p>We unroll the VLA into one VLM pass and four denoising steps of the action head. Each step uses the same VLM features. Forward kinematics maps the predicted actions to gripper motion in Cartesian coordinates. From that motion, we compute the waypoint direction loss and backpropagate it to the visual register tokens in <strong>1 step</strong>. A final forward pass with the updated registers produces the steered action chunk. On an H200 GPU, π<sub>0.5</sub> takes <strong>177 ms</strong> per action sequence with steering and <strong>57 ms</strong> without.</p>
+    </figcaption>
+  </figure>
+</section>
+
+<!-- ============ RESULTS ============ -->
+<section class="paper-section" id="robolab">
+  <h2>RoboLab results</h2>
+  <p>Across three policies and six task categories, RegiSteer led in object placement in <strong>17 of 18 comparisons</strong> and tied Flow Control in the other.</p>
+  <figure class="result-figure" id="figure-6" data-figure="6" aria-labelledby="figure-6-title">
+    <figcaption>
+      <h3 id="figure-6-title">Steering across three policies</h3>
+      <p>All five methods ran on the same six seeds for each of 120 tasks.</p>
+    </figcaption>
+    <div class="result-plot"></div>
+    <p class="figure-note">Each policy has its own y-axis. Placement counts target objects placed, and task success requires completing the whole task. Whiskers reflect variation across difficulty categories.</p>
+  </figure>
+  <figure class="result-figure" id="figure-7" data-figure="7" aria-labelledby="figure-7-title">
+    <figcaption>
+      <h3 id="figure-7-title">RegiSteer and GPT-6-Astra on seven tasks</h3>
+      <p>RegiSteer placed <strong>72.6%</strong> of target objects and completed <strong>59.5%</strong> of tasks. GPT-6-Astra with high reasoning placed 52.4% of objects, rising to 66.7% with geometry.</p>
+      <p>The geometry variant also receives simulator object poses, object position estimates from instance masks in two camera views, and robot state. It can query exact object and gripper geometry.</p>
+    </figcaption>
+    <div class="result-plot"></div>
+    <p class="figure-note">Whiskers show standard errors from six trials per task for RegiSteer and three per Astra variant.</p>
+  </figure>
+  <p><a class="inline" href="#reach-replay">Compare the RoboLab rollouts in 3D</a></p>
+</section>
+
+<section class="paper-section" id="limits">
+  <h2>Limitations</h2>
+  <div class="limits-grid">
+    <div class="limits-copy">
+      <p><strong>Steering depends on the base policy’s skills.</strong> RegiSteer can guide a reach, but grasping and placing the object still depend on what the VLA learned.</p>
+      <p><strong>Registers depend on the policy.</strong> We found no action registers in a diffusion policy with the same PaliGemma backbone and image padding as π<sub>0.5</sub>. Why action registers emerge in some policies remains an open question.</p>
+    </div>
+    <div class="video-card">
+      <div class="media"><video class="lazy" data-src="assets/robolab/blocks_registeer.mp4" poster="assets/robolab/blocks_registeer.jpg" muted loop playsinline></video><span class="speed">4×</span></div>
+      <div class="video-card-title">The robot sorts some blocks, leaves the green one out, then lifts the bin.</div>
+    </div>
+    <div class="video-card">
+      <div class="media"><video class="lazy" data-src="assets/robolab/sauce_registeer.mp4" poster="assets/robolab/sauce_registeer.jpg" muted loop playsinline></video><span class="speed">2×</span></div>
+      <div class="video-card-title">The robot grasps the sauce bottle repeatedly and lifts it, but leaves it outside the crate.</div>
+    </div>
+  </div>
+</section>
+
+<section class="paper-section rollout-card" id="reach-replay" aria-labelledby="replay-heading" aria-busy="true">
+    <div class="rollout-top">
+      <div><h2 id="replay-heading">RoboLab 3D gallery</h2><p id="roll-description">Compare the gripper paths different methods take from the same starting scene.</p></div>
+      <div class="roll-header-actions"></div>
+    </div>
+    <div class="gallery-choices" role="group" aria-label="RoboLab tasks">
+      <button type="button" data-gallery-task="red"><img src="assets/replay/red-poster.webp" loading="lazy" alt="">Red items into the bin</button>
+      <button type="button" data-gallery-task="stack"><img src="assets/replay/stack-poster.webp" loading="lazy" alt="">Four-block stack</button>
+      <button type="button" data-gallery-task="tools"><img src="assets/replay/tools-poster.webp" loading="lazy" alt="">Hammers into the right bin</button>
+      <button type="button" data-gallery-task="fruits"><img src="assets/replay/fruits-poster.webp" loading="lazy" alt="">Fruit on the plate</button>
+      <button type="button" data-gallery-task="banana"><img src="assets/replay/banana-poster.webp" loading="lazy" alt="">Banana into the bowl</button>
+      <button type="button" data-gallery-task="larger"><img src="assets/replay/larger-poster.webp" loading="lazy" alt="">Larger box into the bin</button>
+      <button type="button" data-gallery-task="plastic"><img src="assets/replay/plastic-poster.webp" loading="lazy" alt="">Plastic bottles into the bin</button>
+      <button type="button" data-gallery-task="butter"><img src="assets/replay/butter-poster.webp" loading="lazy" alt="">Butter on the raisin box</button>
+      <button type="button" data-gallery-task="pumpkins"><img src="assets/replay/pumpkins-poster.webp" loading="lazy" alt="">Pumpkins into the bin</button>
+    </div>
+    <noscript>Enable JavaScript for the interactive replay. <a href="assets/replay/red-reg.mp4">Watch RegiSteer place both red items in the bin.</a></noscript>
+  </section>
+
+<section class="paper-section" id="bibtex">
+  <h2>BibTeX</h2>
+<pre class="bib" id="bib"><button class="copy" id="copy-bib" type="button">Copy</button>@misc{bilecen2026registeer,
+  title  = {Steering Policies with Emergent Registers},
+  author = {Bilecen, Bahri Batuhan and Karunratanakul, Korrawe and Choutas, Vasileios
+            and Beeler, Thabo and Schiele, Bernt and Lenssen, Jan Eric and Tang, Siyu},
+  year   = {2026}
+}</pre>
+</section>
+
+<footer>Videos marked 2× or 4× are sped up.</footer>
+</main>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+(() => {
+  "use strict";
+  const SVGNS = "http://www.w3.org/2000/svg";
+
+  /* ---------------- lazy video loading ---------------- */
+  const io = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const v = e.target;
+      if (e.isIntersecting) {
+        if (!v.src && v.dataset.src) v.src = v.dataset.src;
+        const p = v.play(); if (p && p.catch) p.catch(() => {});
+      } else if (!v.paused) {
+        v.pause();
+      }
+    }
+  }, { rootMargin: "200px 0px" }) : null;
+  function watch(v) {
+    if (io) io.observe(v);
+    else { v.src = v.dataset.src; v.play().catch(() => {}); }
+  }
+  function setClip(v, src) {
+    v.dataset.src = src;
+    v.poster = src.replace(".mp4", ".jpg");
+    v.src = src;
+    v.currentTime = 0;
+    const p = v.play(); if (p && p.catch) p.catch(() => {});
+  }
+  function makeVideo(src) {
+    const v = document.createElement("video");
+    v.muted = true; v.loop = true; v.playsInline = true;
+    v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("loop", "");
+    v.className = "lazy";
+    v.dataset.src = src;
+    if (src) v.poster = src.replace(".mp4", ".jpg");
+    watch(v);
+    return v;
+  }
+  document.querySelectorAll("video.lazy[data-src]").forEach(watch);
+
+  function seg(el, onChange) {
+    el.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button"); if (!b) return;
+      el.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      onChange(b.dataset.v);
+    });
+  }
+  /* ---------------- action register sites (row, col) ---------------- */
+  const SITES = {
+    pi05: {
+      shoulder: [[0,0],[0,1],[0,9],[0,11],[0,14],[0,15],[1,0],[1,15],[2,15],[14,0],[14,1],[14,15],[15,1],[15,3],[15,4],[15,8],[15,9],[15,10],[15,12],[15,14],[15,15]],
+      wrist: [[0,1],[0,9],[2,15],[13,15],[14,1],[15,3],[15,5],[15,8],[15,9],[15,11],[15,12],[15,13],[15,14],[15,15]],
+    },
+    pi0: {
+      shoulder: [[0,15],[1,1],[1,4],[1,15],[2,15],[13,11],[13,15],[14,11],[14,15],[15,0],[15,1],[15,3],[15,11],[15,12],[15,14],[15,15]],
+      wrist: [[0,0],[0,11],[1,15],[13,12],[13,13],[13,15],[14,3],[14,11],[14,12],[14,15],[15,0],[15,1],[15,3],[15,12],[15,14],[15,15]],
+    },
+    gr00t: {
+      shoulder: [[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,0],[1,1],[1,15],[2,0],[8,11]],
+      wrist: [[0,0],[1,0],[1,15],[8,11],[8,12],[8,13],[8,14],[8,15]],
+    },
+  };
+
+  /* ---------------- teaser: attention grid ---------------- */
+  const TASKS = [
+    ["AppleAndYogurtInBowlTask", "Apple and yogurt into the bowl"],
+    ["CondimentsInBinTask", "Condiments into the bin"],
+    ["FruitsGreenLimesOnPlateTask", "Green limes onto the plate"],
+    ["HammersInLeftBinTask", "Hammers into the left bin"],
+    ["RecycleCartonTask", "Recycle the carton"],
+    ["YellowAndWhiteObjectsInBinTask", "Yellow and white objects into the bin"],
+  ];
+  const attn = { policy: "pi05", view: "shoulder" };
+  const grid = document.getElementById("attn-grid");
+  const cells = TASKS.map(([key, name]) => {
+    const card = document.createElement("div");
+    card.className = "video-card";
+    const media = document.createElement("div");
+    media.className = "media";
+    const v = makeVideo(`assets/attn/pi05_shoulder_${key}.mp4?v=recorded-time`);
+    const overlay = document.createElementNS(SVGNS, "svg");
+    overlay.setAttribute("class", "sites-overlay");
+    overlay.setAttribute("preserveAspectRatio", "none");
+    overlay.setAttribute("aria-hidden", "true");
+    media.append(v, overlay);
+    const label = document.createElement("div");
+    label.className = "video-card-title"; label.textContent = name;
+    card.append(media, label);
+    grid.appendChild(card);
+    return { key, v, overlay };
+  });
+  // Each clip is [camera | heatmap], two equal halves on the same token grid,
+  // so every site is outlined once in each half.
+  function drawSites(svg, policy, view) {
+    const rows = policy === "gr00t" ? 9 : 16, cols = 16;
+    svg.setAttribute("viewBox", `0 0 ${2 * cols} ${rows}`);
+    svg.replaceChildren();
+    for (const half of [0, cols]) {
+      for (const [r, c] of SITES[policy][view]) {
+        const rect = document.createElementNS(SVGNS, "rect");
+        rect.setAttribute("x", half + c + 0.04); rect.setAttribute("y", r + 0.04);
+        rect.setAttribute("width", 0.92); rect.setAttribute("height", 0.92);
+        svg.appendChild(rect);
+      }
+    }
+  }
+  function renderAttn() {
+    grid.classList.toggle("wide-clips", attn.policy === "gr00t");
+    for (const c of cells) {
+      setClip(c.v, `assets/attn/${attn.policy}_${attn.view}_${c.key}.mp4?v=recorded-time`);
+      drawSites(c.overlay, attn.policy, attn.view);
+    }
+  }
+  for (const c of cells) drawSites(c.overlay, attn.policy, attn.view);
+  seg(document.getElementById("attn-policy"), (v) => { attn.policy = v; renderAttn(); });
+  seg(document.getElementById("attn-view"), (v) => { attn.view = v; renderAttn(); });
+
+  /* ---------------- bar charts ---------------- */
+  const tip = document.getElementById("tip");
+  function showTip(ev, text) {
+    tip.textContent = text;
+    tip.style.opacity = "1";
+    const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + "px";
+    tip.style.top = (ev.clientY + 14) + "px";
+  }
+  function hideTip() { tip.style.opacity = "0"; }
+  function barChart(el, cfg) {
+    let html = `<div class="chart-title">${cfg.title}</div>`;
+    if (cfg.sub) html += `<div class="chart-sub">${cfg.sub}</div>`;
+    if (cfg.legend) html += `<div class="legend">` + cfg.legend.map(([cls, label]) =>
+      `<span><i style="background:var(--${cls})"></i>${label}</span>`).join("") + `</div>`;
+    html += `<div class="bars">`;
+    cfg.groups.forEach((g, gi) => {
+      if (gi > 0 && cfg.groupGap) html += `<div class="gap"></div>`;
+      g.rows.forEach((r, ri) => {
+        const pct = Math.max(0, Math.min(1, r.value / cfg.max)) * 100;
+        html += `<div class="row-hit" data-tip="${r.tip}">` +
+          `<div class="lab${ri > 0 ? " dim" : ""}" aria-hidden="${ri > 0}">${g.label}</div>` +
+          `<div class="track" role="img" aria-label="${r.tip}"><div class="bar ${r.kind}" style="width:${pct}%"></div></div>` +
+          `<div class="val">${r.text}</div></div>`;
+      });
+    });
+    const n = cfg.ticks.length - 1;
+    html += `<div></div><div class="ticks">${cfg.ticks.map((t, i) => `<span class="${i % 2 && n > 4 ? "minor" : ""}" style="left:${(100 * i) / n}%">${t}</span>`).join("")}</div><div></div>`;
+    html += `</div>`;
+    el.innerHTML = html;
+    el.style.setProperty("--step", `${100 / n}%`);
+    el.querySelectorAll(".row-hit").forEach((row) => {
+      [...row.children].forEach((child) => {
+        child.addEventListener("mousemove", (ev) => showTip(ev, row.dataset.tip));
+        child.addEventListener("mouseleave", hideTip);
+      });
+    });
+  }
+  barChart(document.getElementById("chart-view"), {
+    title: "Patch overlap between shoulder cameras",
+    sub: "Of the locations selected in either view, what fraction appear in both? A score of 1 means all locations match.",
+    legend: [["reg", "Registers"], ["content", "Scene content"]],
+    max: 1, groupGap: true, ticks: ["0", "0.25", "0.5", "0.75", "1"],
+    groups: [
+      { label: "π<sub>0</sub>", rows: [
+        { kind: "reg", value: 0.847, text: "0.85", tip: "π0 registers: IoU 0.847 ± 0.049 across views" },
+        { kind: "content", value: 0.216, text: "0.22", tip: "π0 content: IoU 0.216 ± 0.021 across views" } ] },
+      { label: "π<sub>0.5</sub>", rows: [
+        { kind: "reg", value: 0.816, text: "0.82", tip: "π0.5 registers: IoU 0.816 ± 0.093 across views" },
+        { kind: "content", value: 0.171, text: "0.17", tip: "π0.5 content: IoU 0.171 ± 0.020 across views" } ] },
+      { label: "GR00T N1.6", rows: [
+        { kind: "reg", value: 1.0, text: "1.00", tip: "GR00T N1.6 registers: IoU 1.000 across views" },
+        { kind: "content", value: 0.204, text: "0.20", tip: "GR00T N1.6 content: IoU 0.204 ± 0.065 across views" } ] },
+    ],
+  });
+  barChart(document.getElementById("chart-mask"), {
+    title: "Change in the predicted gripper path",
+    sub: "Average change from the original path on five RoboLab tasks (π0.5).",
+    max: 25, groupGap: false, ticks: ["0%", "5%", "10%", "15%", "20%", "25%"],
+    groups: [
+      { label: "Block registers", rows: [{ kind: "reg", value: 19, text: "~19%", tip: "Blocking attention to registers changed the path by about 19%." }] },
+      { label: "Block scene patches", rows: [{ kind: "content", value: 8, text: "~8%", tip: "Blocking attention to scene patches changed the path by about 8%." }] },
+    ],
+  });
+
+  /* ---------------- bibtex copy ---------------- */
+  document.getElementById("copy-bib").addEventListener("click", (ev) => {
+    const text = document.getElementById("bib").textContent.replace(/^Copy/, "");
+    const done = () => { ev.target.textContent = "Copied"; setTimeout(() => (ev.target.textContent = "Copy"), 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
+  });
+})();
+</script>
+</body>
+</html>
